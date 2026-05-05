@@ -219,3 +219,47 @@ def test_get_issue_404_raises(settings):
     client = RedmineClient(settings)
     with pytest.raises(RedmineNotFoundError):
         client.get_issue(999)
+
+
+@responses.activate
+def test_update_issue_with_both_fields(settings):
+    responses.add(
+        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+    )
+    client = RedmineClient(settings)
+    client.update_issue(5, status_id=3, assigned_to_id=99)
+    import json as _json
+    body = _json.loads(responses.calls[0].request.body)
+    assert body == {"issue": {"status_id": 3, "assigned_to_id": 99}}
+
+
+@responses.activate
+def test_update_issue_status_only(settings):
+    responses.add(
+        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+    )
+    client = RedmineClient(settings)
+    client.update_issue(5, status_id=2)
+    import json as _json
+    body = _json.loads(responses.calls[0].request.body)
+    assert body == {"issue": {"status_id": 2}}
+    assert "assigned_to_id" not in body["issue"]
+
+
+@responses.activate
+def test_update_issue_assignee_only(settings):
+    responses.add(
+        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+    )
+    client = RedmineClient(settings)
+    client.update_issue(5, assigned_to_id=99)
+    import json as _json
+    body = _json.loads(responses.calls[0].request.body)
+    assert body == {"issue": {"assigned_to_id": 99}}
+    assert "status_id" not in body["issue"]
+
+
+def test_update_issue_with_no_fields_raises(settings):
+    client = RedmineClient(settings)
+    with pytest.raises(ValueError):
+        client.update_issue(5)

@@ -60,6 +60,22 @@ class RedmineClient:
         data = self._get("/issues.json", params=params)
         return data.get("issues", [])
 
+    def update_issue(
+        self,
+        issue_id: int,
+        *,
+        status_id: int | None = None,
+        assigned_to_id: int | None = None,
+    ) -> None:
+        payload: dict = {}
+        if status_id is not None:
+            payload["status_id"] = status_id
+        if assigned_to_id is not None:
+            payload["assigned_to_id"] = assigned_to_id
+        if not payload:
+            raise ValueError("update_issue requires at least one field to change")
+        self._put(f"/issues/{issue_id}.json", json={"issue": payload})
+
     def get_issue(self, issue_id: int) -> dict:
         data = self._get(f"/issues/{issue_id}.json", params={"include": "attachments"})
         return data["issue"]
