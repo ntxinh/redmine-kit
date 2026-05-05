@@ -9,7 +9,7 @@
 
 ### Goals
 
-- Five commands: `list`, `show <id>`, `take <id>`, `start <id>`, `resolve <id>`.
+- Seven commands: `list`, `show <id>`, `take <id>`, `start <id>`, `open <id>`, `resolve <id>`, `reject <id>`.
 - Clean terminal output (tables, panels) via `rich`.
 - Configurable via `.env`; sensible defaults match the production Redmine instance.
 - Graceful error handling — no Python tracebacks in normal failure modes.
@@ -378,6 +378,13 @@ def start_cmd(issue_id: int = typer.Argument(..., min=1)):
     client.update_issue(issue_id, status_id=2)  # 2 = In Progress; assignee unchanged
     console.print(f"[green]✓[/green] Issue #{issue_id} moved to [bold]In Progress[/bold].")
 
+@app.command("open")
+def open_cmd(issue_id: int = typer.Argument(..., min=1)):
+    settings = load_settings()
+    client = RedmineClient(settings)
+    client.update_issue(issue_id, status_id=1)  # 1 = Open; assignee unchanged
+    console.print(f"[green]✓[/green] Issue #{issue_id} moved to [bold]Open[/bold].")
+
 @app.command("resolve")
 def resolve_cmd(issue_id: int = typer.Argument(..., min=1)):
     settings = load_settings()
@@ -386,9 +393,20 @@ def resolve_cmd(issue_id: int = typer.Argument(..., min=1)):
     client.update_issue(issue_id, status_id=3, assigned_to_id=issue.author.id)
     console.print(f"[green]✓[/green] Issue #{issue_id} resolved and reassigned to "
                   f"[bold]{issue.author.name}[/bold].")
+
+@app.command("reject")
+def reject_cmd(issue_id: int = typer.Argument(..., min=1)):
+    settings = load_settings()
+    client = RedmineClient(settings)
+    issue = Issue.from_api(client.get_issue(issue_id))
+    client.update_issue(issue_id, status_id=6, assigned_to_id=issue.author.id)
+    console.print(f"[green]✓[/green] Issue #{issue_id} rejected and reassigned to "
+                  f"[bold]{issue.author.name}[/bold].")
 ```
 
-The `start` and `take` commands intentionally do NOT fetch the issue first — a single PUT (plus a one-time `/users/current.json` for `take`) is enough since we're not reading any field from the issue. `resolve` still needs the GET to read `author.id`.
+Each Typer function name uses a `_cmd` suffix to avoid clobbering the Python builtin `open` and to keep naming consistent across all commands.
+
+The `start`, `take`, and `open` commands intentionally do NOT fetch the issue first — a single PUT (plus a one-time `/users/current.json` for `take`) is enough since we're not reading any field from the issue. `resolve` and `reject` still need the GET to read `author.id`.
 
 ### Defaults match the original spec
 
@@ -419,7 +437,7 @@ Stack traces are shown only with `--verbose`.
 
 ## 8. Testing
 
-Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just five thin orchestration functions).
+Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just seven thin orchestration functions).
 
 ### `tests/test_client.py`
 
@@ -471,7 +489,7 @@ Covers:
 
 - Install: `mise install` to get Python + uv, then `uv tool install .` (global) or `uv sync` + `uv run rmk` (dev).
 - Configuration: `.env` setup, the three env vars, where to get an API key.
-- Usage: each of the five commands (`list`, `show`, `take`, `start`, `resolve`) with example output, plus the optional `list` flags.
+- Usage: each of the seven commands (`list`, `show`, `take`, `start`, `open`, `resolve`, `reject`) with example output, plus the optional `list` flags.
 - Exit codes table.
 - Dev workflow: how to run lint/format/tests locally, what CI checks.
 
