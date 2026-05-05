@@ -263,3 +263,30 @@ def test_update_issue_with_no_fields_raises(settings):
     client = RedmineClient(settings)
     with pytest.raises(ValueError):
         client.update_issue(5)
+
+
+@responses.activate
+def test_get_current_user_id_returns_id(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/users/current.json",
+        json={"user": {"id": 17, "login": "alice"}},
+        status=200,
+    )
+    client = RedmineClient(settings)
+    assert client.get_current_user_id() == 17
+
+
+@responses.activate
+def test_get_current_user_id_is_cached(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/users/current.json",
+        json={"user": {"id": 17}},
+        status=200,
+    )
+    client = RedmineClient(settings)
+    client.get_current_user_id()
+    client.get_current_user_id()
+    client.get_current_user_id()
+    assert len(responses.calls) == 1  # only the first call hit the network

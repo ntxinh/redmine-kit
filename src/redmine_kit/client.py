@@ -60,6 +60,12 @@ class RedmineClient:
         data = self._get("/issues.json", params=params)
         return data.get("issues", [])
 
+    def get_current_user_id(self) -> int:
+        if self._cached_user_id is None:
+            data = self._get("/users/current.json")
+            self._cached_user_id = int(data["user"]["id"])
+        return self._cached_user_id
+
     def update_issue(
         self,
         issue_id: int,
