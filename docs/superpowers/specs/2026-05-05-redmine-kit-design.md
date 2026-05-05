@@ -9,10 +9,11 @@
 
 ### Goals
 
-- Three commands: `list`, `show <id>`, `resolve <id>`.
+- Four commands: `list`, `show <id>`, `start <id>`, `resolve <id>`.
 - Clean terminal output (tables, panels) via `rich`.
 - Configurable via `.env`; sensible defaults match the production Redmine instance.
 - Graceful error handling — no Python tracebacks in normal failure modes.
+- Tool versions pinned via `mise` so local and CI use the same Python/uv.
 - CI on every push: lint, format check, import-order check, tests.
 
 ### Non-goals (v1)
@@ -28,6 +29,7 @@
 ### Stack
 
 - **Python 3.11+** — modern type hints, `tomllib`, matches `uv` defaults.
+- **`mise`** — pins tool versions (Python, `uv`) so local and CI match. Local: `mise install` bootstraps everything.
 - **`uv`** — environment + dependency management (`uv sync`, `uv run rmk`).
 - **`typer`** — CLI framework.
 - **`requests`** — HTTP client (single `Session` for connection pooling and shared headers).
@@ -43,6 +45,7 @@ redmine-kit/
 ├── .github/workflows/ci.yml
 ├── .env.example
 ├── .gitignore
+├── mise.toml
 ├── pyproject.toml
 ├── README.md
 ├── src/redmine_kit/
@@ -67,11 +70,24 @@ redmine-kit/
 - **`.gitignore`** — `.env`, `images/`, `__pycache__/`, `.venv/`, `dist/`, `.pytest_cache/`, `.ruff_cache/`.
 - **`.env.example`** — checked in with `REDMINE_API_KEY=your_api_key_here` and the two optional overrides commented out.
 
+### `mise.toml`
+
+Pins tool versions so contributors and CI use the same Python and `uv`:
+
+```toml
+[tools]
+python = "3.12"
+uv = "latest"
+```
+
+Bootstrapping: `mise install` (one command) installs the right Python and `uv`. No system Python or manual `uv` install needed.
+
 ### Distribution
 
 Installable as a console script:
 
 ```bash
+mise install                   # one-time: installs Python + uv
 uv tool install .              # installs `rmk` globally
 # or for development:
 uv sync && uv run rmk list
@@ -159,10 +175,11 @@ class RedmineClient:
                          params={"include": "attachments"})["issue"]
 
     def update_issue(self, issue_id: int, *, status_id: int,
-                     assigned_to_id: int) -> None:
-        self._put(f"/issues/{issue_id}.json",
-                  json={"issue": {"status_id": status_id,
-                                  "assigned_to_id": assigned_to_id}})
+                     assigned_to_id: int | None = None) -> None:
+        payload: dict = {"status_id": status_id}
+        if assigned_to_id is not None:
+            payload["assigned_to_id"] = assigned_to_id
+        self._put(f"/issues/{issue_id}.json", json={"issue": payload})
 
     def download_attachment(self, url: str, dest: Path) -> None:
         # streamed GET via self._session; writes to dest atomically (temp + rename)
@@ -332,6 +349,13 @@ def show_cmd(issue_id: int = typer.Argument(..., min=1)):
         f"This issue contains {len(images)} image(s). View them?", default=False):
         download_and_open(client, issue.id, images)
 
+@app.command("start")
+def start_cmd(issue_id: int = typer.Argument(..., min=1)):
+    settings = load_settings()
+    client = RedmineClient(settings)
+    client.update_issue(issue_id, status_id=2)  # 2 = In Progress; assignee unchanged
+    console.print(f"[green]✓[/green] Issue #{issue_id} moved to [bold]In Progress[/bold].")
+
 @app.command("resolve")
 def resolve_cmd(issue_id: int = typer.Argument(..., min=1)):
     settings = load_settings()
@@ -341,6 +365,8 @@ def resolve_cmd(issue_id: int = typer.Argument(..., min=1)):
     console.print(f"[green]✓[/green] Issue #{issue_id} resolved and reassigned to "
                   f"[bold]{issue.author.name}[/bold].")
 ```
+
+The `start` command intentionally does NOT fetch the issue first — a single `PUT` is enough since we're not reading any field from it. `resolve` still needs the GET to read `author.id`.
 
 ### Defaults match the original spec
 
@@ -371,7 +397,7 @@ Stack traces are shown only with `--verbose`.
 
 ## 8. Testing
 
-Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just three thin orchestration functions).
+Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just four thin orchestration functions).
 
 ### `tests/test_client.py`
 
@@ -379,7 +405,8 @@ Uses the `responses` library to register fake HTTP responses. Verifies:
 
 - `list_my_issues` builds the correct query string.
 - `get_issue` adds `include=attachments`.
-- `update_issue` sends the correct JSON body.
+- `update_issue` with both args sends `{"issue": {"status_id": ..., "assigned_to_id": ...}}`.
+- `update_issue` with only `status_id` sends `{"issue": {"status_id": ...}}` — no `assigned_to_id` key in the payload.
 - 404 → `RedmineNotFoundError`; 401/403 → `RedmineAuthError`; 5xx → `RedmineAPIError`; `ConnectionError` → `RedmineNetworkError`.
 - The `X-Redmine-API-Key` header is set on every request.
 
@@ -401,25 +428,25 @@ Provides reusable fixtures: a `Settings` instance with dummy values, sample API 
 `.github/workflows/ci.yml`:
 
 - **Triggers:** `push`, `pull_request`.
-- **Matrix:** Python 3.11, 3.12 on `ubuntu-latest`.
+- **Runner:** `ubuntu-latest`. Python version is taken from `mise.toml` — no matrix in v1 (one canonical version, same as local).
 - **Steps:**
   1. `actions/checkout@v4`
-  2. `astral-sh/setup-uv@v3` (caches based on `uv.lock`)
+  2. `jdx/mise-action@v2` — installs the Python and `uv` versions pinned in `mise.toml`. Caches the mise install dir.
   3. `uv sync --all-extras --dev`
   4. `uv run ruff check .`
   5. `uv run black --check .`
   6. `uv run isort --check-only .`
   7. `uv run pytest -q`
 
-Single workflow file (~40 lines). No release/publish job.
+Single workflow file (~30 lines). No release/publish job. CI and local use the exact same Python and `uv` versions because both come from `mise.toml`.
 
 ## 10. README
 
 Covers:
 
-- Install: `uv tool install .` (global) or `uv sync` + `uv run rmk` (dev).
+- Install: `mise install` to get Python + uv, then `uv tool install .` (global) or `uv sync` + `uv run rmk` (dev).
 - Configuration: `.env` setup, the three env vars, where to get an API key.
-- Usage: each of the three commands with example output, plus the optional `list` flags.
+- Usage: each of the four commands (`list`, `show`, `start`, `resolve`) with example output, plus the optional `list` flags.
 - Exit codes table.
 - Dev workflow: how to run lint/format/tests locally, what CI checks.
 
