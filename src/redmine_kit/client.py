@@ -60,6 +60,10 @@ class RedmineClient:
         data = self._get("/issues.json", params=params)
         return data.get("issues", [])
 
+    def get_issue(self, issue_id: int) -> dict:
+        data = self._get(f"/issues/{issue_id}.json", params={"include": "attachments"})
+        return data["issue"]
+
     def _url(self, path: str) -> str:
         return f"{self._settings.base_url}{path}"
 

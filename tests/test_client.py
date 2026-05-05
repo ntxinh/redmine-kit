@@ -181,3 +181,41 @@ def test_list_my_issues_empty_response(settings):
     )
     client = RedmineClient(settings)
     assert client.list_my_issues() == []
+
+
+@responses.activate
+def test_get_issue_returns_issue_dict(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/issues/42.json",
+        json={"issue": {"id": 42, "subject": "hi"}},
+        status=200,
+    )
+    client = RedmineClient(settings)
+    issue = client.get_issue(42)
+    assert issue == {"id": 42, "subject": "hi"}
+
+
+@responses.activate
+def test_get_issue_includes_attachments(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/issues/42.json",
+        json={"issue": {"id": 42}},
+        status=200,
+    )
+    client = RedmineClient(settings)
+    client.get_issue(42)
+    assert "include=attachments" in responses.calls[0].request.url
+
+
+@responses.activate
+def test_get_issue_404_raises(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/issues/999.json",
+        status=404,
+    )
+    client = RedmineClient(settings)
+    with pytest.raises(RedmineNotFoundError):
+        client.get_issue(999)
