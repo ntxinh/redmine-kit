@@ -27,3 +27,53 @@ class RedmineNetworkError(RedmineError):
 
 class RedmineAPIError(RedmineError):
     """Other HTTP errors (5xx) or malformed responses."""
+
+
+class RedmineClient:
+    def __init__(self, settings: Settings, timeout: float = 10.0) -> None:
+        self._settings = settings
+        self._timeout = timeout
+        self._session = requests.Session()
+        self._session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "X-Redmine-API-Key": settings.api_key,
+            }
+        )
+        self._cached_user_id: int | None = None
+
+    def _url(self, path: str) -> str:
+        return f"{self._settings.base_url}{path}"
+
+    def _get(self, path: str, *, params: dict | None = None) -> dict:
+        url = self._url(path)
+        logger.debug("GET {} params={}", path, params)
+        try:
+            response = self._session.get(url, params=params, timeout=self._timeout)
+        except requests.RequestException as e:
+            raise RedmineNetworkError(str(e)) from e
+        self._raise_for_status(response)
+        try:
+            return response.json()
+        except ValueError as e:
+            raise RedmineAPIError(f"Malformed JSON response from {path}") from e
+
+    def _put(self, path: str, *, json: dict) -> None:
+        url = self._url(path)
+        logger.debug("PUT {} body_keys={}", path, list(json.get("issue", {}).keys()))
+        try:
+            response = self._session.put(url, json=json, timeout=self._timeout)
+        except requests.RequestException as e:
+            raise RedmineNetworkError(str(e)) from e
+        self._raise_for_status(response)
+
+    @staticmethod
+    def _raise_for_status(response: requests.Response) -> None:
+        status = response.status_code
+        if 200 <= status < 300:
+            return
+        if status == 404:
+            raise RedmineNotFoundError(f"Not found: {response.request.url}")
+        if status in (401, 403):
+            raise RedmineAuthError(f"Authentication failed (HTTP {status})")
+        raise RedmineAPIError(f"Redmine API error: HTTP {status}")
