@@ -137,3 +137,47 @@ def test_client_connection_error_raises_network_error(settings):
     client = RedmineClient(settings)
     with pytest.raises(RedmineNetworkError):
         client._get("/x.json")
+
+
+@responses.activate
+def test_list_my_issues_uses_correct_query(settings):
+    responses.add(
+        responses.GET,
+        "https://redmine.test/issues.json",
+        json={"issues": [{"id": 1}, {"id": 2}]},
+        status=200,
+    )
+    client = RedmineClient(settings)
+    result = client.list_my_issues()
+    assert result == [{"id": 1}, {"id": 2}]
+    call = responses.calls[0]
+    assert "assigned_to_id=me" in call.request.url
+    assert "project_id=211" in call.request.url
+    assert "status_id=1%2C2%2C4" in call.request.url  # comma URL-encoded
+    assert "limit=20" in call.request.url
+    assert "offset=0" in call.request.url
+    assert "sort=updated_on" in call.request.url
+
+
+@responses.activate
+def test_list_my_issues_respects_overrides(settings):
+    responses.add(
+        responses.GET, "https://redmine.test/issues.json",
+        json={"issues": []}, status=200,
+    )
+    client = RedmineClient(settings)
+    client.list_my_issues(limit=50, offset=10, status_ids="1,2")
+    call = responses.calls[0]
+    assert "limit=50" in call.request.url
+    assert "offset=10" in call.request.url
+    assert "status_id=1%2C2" in call.request.url
+
+
+@responses.activate
+def test_list_my_issues_empty_response(settings):
+    responses.add(
+        responses.GET, "https://redmine.test/issues.json",
+        json={}, status=200,  # missing "issues" key
+    )
+    client = RedmineClient(settings)
+    assert client.list_my_issues() == []

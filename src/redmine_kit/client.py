@@ -42,6 +42,24 @@ class RedmineClient:
         )
         self._cached_user_id: int | None = None
 
+    def list_my_issues(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        status_ids: str = "1,2,4",
+    ) -> list[dict]:
+        params = {
+            "assigned_to_id": "me",
+            "project_id": self._settings.project_id,
+            "status_id": status_ids,
+            "offset": offset,
+            "limit": limit,
+            "sort": "updated_on",
+        }
+        data = self._get("/issues.json", params=params)
+        return data.get("issues", [])
+
     def _url(self, path: str) -> str:
         return f"{self._settings.base_url}{path}"
 
