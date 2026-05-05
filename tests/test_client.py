@@ -290,3 +290,56 @@ def test_get_current_user_id_is_cached(settings):
     client.get_current_user_id()
     client.get_current_user_id()
     assert len(responses.calls) == 1  # only the first call hit the network
+
+
+from pathlib import Path
+
+
+@responses.activate
+def test_download_attachment_writes_file(settings, tmp_path: Path):
+    url = "https://redmine.test/attachments/download/1/screenshot.png"
+    responses.add(
+        responses.GET, url,
+        body=b"\x89PNG\r\n\x1a\nFAKE",
+        status=200,
+        content_type="image/png",
+    )
+    client = RedmineClient(settings)
+    dest = tmp_path / "screenshot.png"
+    client.download_attachment(url, dest)
+    assert dest.exists()
+    assert dest.read_bytes() == b"\x89PNG\r\n\x1a\nFAKE"
+
+
+@responses.activate
+def test_download_attachment_sends_api_key_header(settings, tmp_path: Path):
+    url = "https://redmine.test/attachments/download/1/x.png"
+    responses.add(
+        responses.GET, url, body=b"data", status=200,
+    )
+    client = RedmineClient(settings)
+    client.download_attachment(url, tmp_path / "x.png")
+    headers = responses.calls[0].request.headers
+    assert headers["X-Redmine-API-Key"] == "test-key-xyz"
+
+
+@responses.activate
+def test_download_attachment_404_raises(settings, tmp_path: Path):
+    url = "https://redmine.test/attachments/download/1/x.png"
+    responses.add(responses.GET, url, status=404)
+    client = RedmineClient(settings)
+    with pytest.raises(RedmineNotFoundError):
+        client.download_attachment(url, tmp_path / "x.png")
+
+
+@responses.activate
+def test_download_attachment_does_not_leave_partial_file_on_failure(
+    settings, tmp_path: Path
+):
+    url = "https://redmine.test/attachments/download/1/x.png"
+    responses.add(responses.GET, url, status=500)
+    client = RedmineClient(settings)
+    dest = tmp_path / "x.png"
+    with pytest.raises(RedmineAPIError):
+        client.download_attachment(url, dest)
+    assert not dest.exists()

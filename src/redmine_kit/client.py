@@ -60,6 +60,25 @@ class RedmineClient:
         data = self._get("/issues.json", params=params)
         return data.get("issues", [])
 
+    def download_attachment(self, url: str, dest: Path) -> None:
+        logger.debug("GET attachment {} -> {}", url, dest)
+        try:
+            response = self._session.get(url, timeout=self._timeout, stream=True)
+        except requests.RequestException as e:
+            raise RedmineNetworkError(str(e)) from e
+        self._raise_for_status(response)
+
+        tmp_path = Path(str(dest) + ".tmp")
+        try:
+            with open(tmp_path, "wb") as f:
+                for chunk in response.iter_content(chunk_size=8192):
+                    if chunk:
+                        f.write(chunk)
+            os.replace(tmp_path, dest)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
     def get_current_user_id(self) -> int:
         if self._cached_user_id is None:
             data = self._get("/users/current.json")
