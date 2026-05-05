@@ -9,7 +9,7 @@
 
 ### Goals
 
-- Four commands: `list`, `show <id>`, `start <id>`, `resolve <id>`.
+- Five commands: `list`, `show <id>`, `take <id>`, `start <id>`, `resolve <id>`.
 - Clean terminal output (tables, panels) via `rich`.
 - Configurable via `.env`; sensible defaults match the production Redmine instance.
 - Graceful error handling — no Python tracebacks in normal failure modes.
@@ -157,6 +157,7 @@ class RedmineClient:
             "Content-Type": "application/json",
             "X-Redmine-API-Key": settings.api_key,
         })
+        self._cached_user_id: int | None = None
 
     def list_my_issues(self, *, limit: int = 20, offset: int = 0,
                        status_ids: str = "1,2,4") -> list[dict]:
@@ -174,12 +175,25 @@ class RedmineClient:
         return self._get(f"/issues/{issue_id}.json",
                          params={"include": "attachments"})["issue"]
 
-    def update_issue(self, issue_id: int, *, status_id: int,
+    def update_issue(self, issue_id: int, *, status_id: int | None = None,
                      assigned_to_id: int | None = None) -> None:
-        payload: dict = {"status_id": status_id}
+        payload: dict = {}
+        if status_id is not None:
+            payload["status_id"] = status_id
         if assigned_to_id is not None:
             payload["assigned_to_id"] = assigned_to_id
+        if not payload:
+            raise ValueError("update_issue requires at least one field to change")
         self._put(f"/issues/{issue_id}.json", json={"issue": payload})
+
+    def get_current_user_id(self) -> int:
+        """Returns the numeric user ID for the API key's owner.
+        Cached on the client instance after the first call —
+        Redmine's PUT API needs a numeric ID; the 'me' shortcut only works in queries."""
+        if self._cached_user_id is None:
+            data = self._get("/users/current.json")
+            self._cached_user_id = int(data["user"]["id"])
+        return self._cached_user_id
 
     def download_attachment(self, url: str, dest: Path) -> None:
         # streamed GET via self._session; writes to dest atomically (temp + rename)
@@ -349,6 +363,14 @@ def show_cmd(issue_id: int = typer.Argument(..., min=1)):
         f"This issue contains {len(images)} image(s). View them?", default=False):
         download_and_open(client, issue.id, images)
 
+@app.command("take")
+def take_cmd(issue_id: int = typer.Argument(..., min=1)):
+    settings = load_settings()
+    client = RedmineClient(settings)
+    user_id = client.get_current_user_id()
+    client.update_issue(issue_id, assigned_to_id=user_id)  # status unchanged
+    console.print(f"[green]✓[/green] Issue #{issue_id} assigned to you.")
+
 @app.command("start")
 def start_cmd(issue_id: int = typer.Argument(..., min=1)):
     settings = load_settings()
@@ -366,7 +388,7 @@ def resolve_cmd(issue_id: int = typer.Argument(..., min=1)):
                   f"[bold]{issue.author.name}[/bold].")
 ```
 
-The `start` command intentionally does NOT fetch the issue first — a single `PUT` is enough since we're not reading any field from it. `resolve` still needs the GET to read `author.id`.
+The `start` and `take` commands intentionally do NOT fetch the issue first — a single PUT (plus a one-time `/users/current.json` for `take`) is enough since we're not reading any field from the issue. `resolve` still needs the GET to read `author.id`.
 
 ### Defaults match the original spec
 
@@ -397,7 +419,7 @@ Stack traces are shown only with `--verbose`.
 
 ## 8. Testing
 
-Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just four thin orchestration functions).
+Light coverage — unit tests for the API client (mocked HTTP) and formatters. No CLI integration tests for v1 (the CLI surface is just five thin orchestration functions).
 
 ### `tests/test_client.py`
 
@@ -406,7 +428,10 @@ Uses the `responses` library to register fake HTTP responses. Verifies:
 - `list_my_issues` builds the correct query string.
 - `get_issue` adds `include=attachments`.
 - `update_issue` with both args sends `{"issue": {"status_id": ..., "assigned_to_id": ...}}`.
-- `update_issue` with only `status_id` sends `{"issue": {"status_id": ...}}` — no `assigned_to_id` key in the payload.
+- `update_issue` with only `status_id` sends `{"issue": {"status_id": ...}}` — no `assigned_to_id` key.
+- `update_issue` with only `assigned_to_id` sends `{"issue": {"assigned_to_id": ...}}` — no `status_id` key.
+- `update_issue` with neither raises `ValueError`.
+- `get_current_user_id` calls `/users/current.json` once and caches the result — a second call does not hit the network.
 - 404 → `RedmineNotFoundError`; 401/403 → `RedmineAuthError`; 5xx → `RedmineAPIError`; `ConnectionError` → `RedmineNetworkError`.
 - The `X-Redmine-API-Key` header is set on every request.
 
@@ -446,7 +471,7 @@ Covers:
 
 - Install: `mise install` to get Python + uv, then `uv tool install .` (global) or `uv sync` + `uv run rmk` (dev).
 - Configuration: `.env` setup, the three env vars, where to get an API key.
-- Usage: each of the four commands (`list`, `show`, `start`, `resolve`) with example output, plus the optional `list` flags.
+- Usage: each of the five commands (`list`, `show`, `take`, `start`, `resolve`) with example output, plus the optional `list` flags.
 - Exit codes table.
 - Dev workflow: how to run lint/format/tests locally, what CI checks.
 
