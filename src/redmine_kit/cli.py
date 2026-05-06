@@ -10,10 +10,10 @@ from redmine_kit import __version__
 from redmine_kit.client import (
     RedmineAPIError,
     RedmineAuthError,
+    RedmineClient,
     RedmineNetworkError,
     RedmineNotFoundError,
 )
-from redmine_kit.client import RedmineClient
 from redmine_kit.config import ConfigError, load_settings
 from redmine_kit.formatters import render_issue_detail, render_issue_table
 from redmine_kit.images import download_and_open
@@ -31,8 +31,7 @@ err_console = Console(stderr=True, style="bold red")
 def _configure_logging(verbose: bool) -> None:
     logger.remove()
     level = "DEBUG" if verbose else "WARNING"
-    logger.add(sys.stderr, level=level,
-               format="<level>{level: <7}</level> {message}")
+    logger.add(sys.stderr, level=level, format="<level>{level: <7}</level> {message}")
 
 
 def _version_callback(value: bool) -> None:
@@ -43,11 +42,12 @@ def _version_callback(value: bool) -> None:
 
 @app.callback()
 def _root(
-    verbose: bool = typer.Option(
-        False, "--verbose", "-v", help="Enable debug logging."
-    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable debug logging."),
     version: bool = typer.Option(
-        False, "--version", callback=_version_callback, is_eager=True,
+        False,
+        "--version",
+        callback=_version_callback,
+        is_eager=True,
         help="Show version and exit.",
     ),
 ) -> None:
@@ -58,9 +58,7 @@ def _root(
 def list_cmd(
     limit: int = typer.Option(20, "--limit", "-l", min=1, max=100),
     offset: int = typer.Option(0, "--offset", min=0),
-    status: str = typer.Option(
-        "1,2,4", "--status", help="Comma-separated status IDs."
-    ),
+    status: str = typer.Option("1,2,4", "--status", help="Comma-separated status IDs."),
 ) -> None:
     """List issues assigned to you."""
     settings = load_settings()
@@ -101,9 +99,7 @@ def start_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
     settings = load_settings()
     client = RedmineClient(settings)
     client.update_issue(issue_id, status_id=2)
-    console.print(
-        f"[green]✓[/green] Issue #{issue_id} moved to [bold]In Progress[/bold]."
-    )
+    console.print(f"[green]✓[/green] Issue #{issue_id} moved to [bold]In Progress[/bold].")
 
 
 @app.command("open")
@@ -112,9 +108,7 @@ def open_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
     settings = load_settings()
     client = RedmineClient(settings)
     client.update_issue(issue_id, status_id=1)
-    console.print(
-        f"[green]✓[/green] Issue #{issue_id} moved to [bold]Open[/bold]."
-    )
+    console.print(f"[green]✓[/green] Issue #{issue_id} moved to [bold]Open[/bold].")
 
 
 @app.command("resolve")
@@ -169,8 +163,8 @@ def main() -> None:
     except tuple(_EXIT_CODES.keys()) as e:
         template = _USER_MESSAGES[type(e)]
         err_console.print(template.format(msg=str(e)))
-        raise SystemExit(_EXIT_CODES[type(e)])
+        raise SystemExit(_EXIT_CODES[type(e)]) from e
     except Exception as e:
         err_console.print(f"Unexpected error: {e}")
         err_console.print("Re-run with --verbose for the full traceback.", style="dim")
-        raise SystemExit(1)
+        raise SystemExit(1) from e

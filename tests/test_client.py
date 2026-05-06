@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import json as _json
+from pathlib import Path
+
 import pytest
+import requests
+import responses
 
 from redmine_kit.client import (
     RedmineAPIError,
     RedmineAuthError,
+    RedmineClient,
     RedmineError,
     RedmineNetworkError,
     RedmineNotFoundError,
@@ -23,11 +29,6 @@ def test_exception_hierarchy():
 def test_exceptions_are_instantiable_with_message():
     e = RedmineNotFoundError("issue 1234 not found")
     assert "1234" in str(e)
-
-
-import responses
-
-from redmine_kit.client import RedmineClient
 
 
 @responses.activate
@@ -68,7 +69,6 @@ def test_client_put_sends_json_body(settings):
     client = RedmineClient(settings)
     client._put("/issues/1.json", json={"a": 1})
     assert len(responses.calls) == 1
-    import json as _json
     assert _json.loads(responses.calls[0].request.body) == {"a": 1}
 
 
@@ -87,9 +87,7 @@ def test_client_404_raises_not_found(settings):
 
 @responses.activate
 def test_client_401_raises_auth_error(settings):
-    responses.add(
-        responses.GET, "https://redmine.test/x.json", status=401
-    )
+    responses.add(responses.GET, "https://redmine.test/x.json", status=401)
     client = RedmineClient(settings)
     with pytest.raises(RedmineAuthError):
         client._get("/x.json")
@@ -97,9 +95,7 @@ def test_client_401_raises_auth_error(settings):
 
 @responses.activate
 def test_client_403_raises_auth_error(settings):
-    responses.add(
-        responses.GET, "https://redmine.test/x.json", status=403
-    )
+    responses.add(responses.GET, "https://redmine.test/x.json", status=403)
     client = RedmineClient(settings)
     with pytest.raises(RedmineAuthError):
         client._get("/x.json")
@@ -107,9 +103,7 @@ def test_client_403_raises_auth_error(settings):
 
 @responses.activate
 def test_client_500_raises_api_error(settings):
-    responses.add(
-        responses.GET, "https://redmine.test/x.json", status=500
-    )
+    responses.add(responses.GET, "https://redmine.test/x.json", status=500)
     client = RedmineClient(settings)
     with pytest.raises(RedmineAPIError):
         client._get("/x.json")
@@ -118,8 +112,10 @@ def test_client_500_raises_api_error(settings):
 @responses.activate
 def test_client_invalid_json_raises_api_error(settings):
     responses.add(
-        responses.GET, "https://redmine.test/x.json",
-        body="<html>not json</html>", status=200,
+        responses.GET,
+        "https://redmine.test/x.json",
+        body="<html>not json</html>",
+        status=200,
         content_type="text/html",
     )
     client = RedmineClient(settings)
@@ -129,9 +125,9 @@ def test_client_invalid_json_raises_api_error(settings):
 
 @responses.activate
 def test_client_connection_error_raises_network_error(settings):
-    import requests
     responses.add(
-        responses.GET, "https://redmine.test/x.json",
+        responses.GET,
+        "https://redmine.test/x.json",
         body=requests.ConnectionError("boom"),
     )
     client = RedmineClient(settings)
@@ -162,8 +158,10 @@ def test_list_my_issues_uses_correct_query(settings):
 @responses.activate
 def test_list_my_issues_respects_overrides(settings):
     responses.add(
-        responses.GET, "https://redmine.test/issues.json",
-        json={"issues": []}, status=200,
+        responses.GET,
+        "https://redmine.test/issues.json",
+        json={"issues": []},
+        status=200,
     )
     client = RedmineClient(settings)
     client.list_my_issues(limit=50, offset=10, status_ids="1,2")
@@ -176,8 +174,10 @@ def test_list_my_issues_respects_overrides(settings):
 @responses.activate
 def test_list_my_issues_empty_response(settings):
     responses.add(
-        responses.GET, "https://redmine.test/issues.json",
-        json={}, status=200,  # missing "issues" key
+        responses.GET,
+        "https://redmine.test/issues.json",
+        json={},
+        status=200,  # missing "issues" key
     )
     client = RedmineClient(settings)
     assert client.list_my_issues() == []
@@ -224,11 +224,12 @@ def test_get_issue_404_raises(settings):
 @responses.activate
 def test_update_issue_with_both_fields(settings):
     responses.add(
-        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+        responses.PUT,
+        "https://redmine.test/issues/5.json",
+        status=204,
     )
     client = RedmineClient(settings)
     client.update_issue(5, status_id=3, assigned_to_id=99)
-    import json as _json
     body = _json.loads(responses.calls[0].request.body)
     assert body == {"issue": {"status_id": 3, "assigned_to_id": 99}}
 
@@ -236,11 +237,12 @@ def test_update_issue_with_both_fields(settings):
 @responses.activate
 def test_update_issue_status_only(settings):
     responses.add(
-        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+        responses.PUT,
+        "https://redmine.test/issues/5.json",
+        status=204,
     )
     client = RedmineClient(settings)
     client.update_issue(5, status_id=2)
-    import json as _json
     body = _json.loads(responses.calls[0].request.body)
     assert body == {"issue": {"status_id": 2}}
     assert "assigned_to_id" not in body["issue"]
@@ -249,11 +251,12 @@ def test_update_issue_status_only(settings):
 @responses.activate
 def test_update_issue_assignee_only(settings):
     responses.add(
-        responses.PUT, "https://redmine.test/issues/5.json", status=204,
+        responses.PUT,
+        "https://redmine.test/issues/5.json",
+        status=204,
     )
     client = RedmineClient(settings)
     client.update_issue(5, assigned_to_id=99)
-    import json as _json
     body = _json.loads(responses.calls[0].request.body)
     assert body == {"issue": {"assigned_to_id": 99}}
     assert "status_id" not in body["issue"]
@@ -292,14 +295,12 @@ def test_get_current_user_id_is_cached(settings):
     assert len(responses.calls) == 1  # only the first call hit the network
 
 
-from pathlib import Path
-
-
 @responses.activate
 def test_download_attachment_writes_file(settings, tmp_path: Path):
     url = "https://redmine.test/attachments/download/1/screenshot.png"
     responses.add(
-        responses.GET, url,
+        responses.GET,
+        url,
         body=b"\x89PNG\r\n\x1a\nFAKE",
         status=200,
         content_type="image/png",
@@ -315,7 +316,10 @@ def test_download_attachment_writes_file(settings, tmp_path: Path):
 def test_download_attachment_sends_api_key_header(settings, tmp_path: Path):
     url = "https://redmine.test/attachments/download/1/x.png"
     responses.add(
-        responses.GET, url, body=b"data", status=200,
+        responses.GET,
+        url,
+        body=b"data",
+        status=200,
     )
     client = RedmineClient(settings)
     client.download_attachment(url, tmp_path / "x.png")
@@ -333,9 +337,7 @@ def test_download_attachment_404_raises(settings, tmp_path: Path):
 
 
 @responses.activate
-def test_download_attachment_does_not_leave_partial_file_on_failure(
-    settings, tmp_path: Path
-):
+def test_download_attachment_does_not_leave_partial_file_on_failure(settings, tmp_path: Path):
     url = "https://redmine.test/attachments/download/1/x.png"
     responses.add(responses.GET, url, status=500)
     client = RedmineClient(settings)

@@ -29,7 +29,7 @@ class IssueSummary:
     updated_on: str
 
     @classmethod
-    def from_api(cls, payload: dict) -> "IssueSummary":
+    def from_api(cls, payload: dict) -> IssueSummary:
         return cls(
             id=int(payload["id"]),
             subject=payload.get("subject", ""),
@@ -48,7 +48,7 @@ class Issue:
     attachments: list[Attachment] = field(default_factory=list)
 
     @classmethod
-    def from_api(cls, payload: dict) -> "Issue":
+    def from_api(cls, payload: dict) -> Issue:
         author_payload = payload.get("author") or {}
         attachments_payload = payload.get("attachments") or []
         return cls(

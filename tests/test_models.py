@@ -31,7 +31,8 @@ def test_issue_from_api_without_attachments(sample_issue_payload_no_attachments)
 
 def test_issue_from_api_handles_missing_description():
     payload = {
-        "id": 1, "subject": "x",
+        "id": 1,
+        "subject": "x",
         "status": {"id": 1, "name": "Open"},
         "author": {"id": 1, "name": "A"},
     }
@@ -39,15 +40,18 @@ def test_issue_from_api_handles_missing_description():
     assert i.description == ""
 
 
-@pytest.mark.parametrize("ct,expected", [
-    ("image/png", True),
-    ("image/jpeg", True),
-    ("IMAGE/PNG", True),
-    ("image/svg+xml", True),
-    ("application/pdf", False),
-    ("text/plain", False),
-    ("", False),
-])
+@pytest.mark.parametrize(
+    "ct,expected",
+    [
+        ("image/png", True),
+        ("image/jpeg", True),
+        ("IMAGE/PNG", True),
+        ("image/svg+xml", True),
+        ("application/pdf", False),
+        ("text/plain", False),
+        ("", False),
+    ],
+)
 def test_attachment_is_image(ct, expected):
     a = Attachment(id=1, filename="x", content_type=ct, content_url="http://x")
     assert a.is_image is expected

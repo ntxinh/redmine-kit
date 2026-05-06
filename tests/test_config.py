@@ -47,5 +47,5 @@ def test_load_settings_raises_when_api_key_missing(env_clean):
 def test_settings_is_frozen(env_clean):
     env_clean.setenv("REDMINE_API_KEY", "abc123")
     settings = load_settings()
-    with pytest.raises(Exception):  # FrozenInstanceError, subclass of AttributeError
+    with pytest.raises(AttributeError):  # FrozenInstanceError, subclass of AttributeError
         settings.api_key = "different"  # type: ignore[misc]

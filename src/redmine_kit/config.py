@@ -25,9 +25,7 @@ def load_settings() -> Settings:
     load_dotenv()
     api_key = os.getenv("REDMINE_API_KEY")
     if not api_key:
-        raise ConfigError(
-            "REDMINE_API_KEY is not set. Add it to .env or export it."
-        )
+        raise ConfigError("REDMINE_API_KEY is not set. Add it to .env or export it.")
     base_url = os.getenv("REDMINE_BASE_URL", "https://redmine.myapp.com").rstrip("/")
     project_id = int(os.getenv("REDMINE_PROJECT_ID", "211"))
     return Settings(api_key=api_key, base_url=base_url, project_id=project_id)

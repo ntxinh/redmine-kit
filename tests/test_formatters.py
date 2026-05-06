@@ -36,8 +36,9 @@ def test_render_issue_table_empty_shows_friendly_message():
 
 def test_render_issue_table_includes_columns():
     issues = [
-        IssueSummary(id=1234, subject="Login broken", status="Open",
-                     updated_on="2026-05-04T13:22:01Z"),
+        IssueSummary(
+            id=1234, subject="Login broken", status="Open", updated_on="2026-05-04T13:22:01Z"
+        ),
     ]
     table = render_issue_table(issues)
     assert isinstance(table, Table)
@@ -67,8 +68,12 @@ def test_render_issue_detail_includes_all_fields():
 
 def test_render_issue_detail_handles_empty_description():
     issue = Issue(
-        id=1, subject="x", description="", status="Open",
-        author=Author(id=1, name="A"), attachments=[],
+        id=1,
+        subject="x",
+        description="",
+        status="Open",
+        author=Author(id=1, name="A"),
+        attachments=[],
     )
     out = _render_to_string(render_issue_detail(issue))
     assert "—" in out  # empty description rendered as dash

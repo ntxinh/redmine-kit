@@ -20,9 +20,7 @@ def safe_filename(issue_id: int, original: str) -> str:
     return f"{issue_id}_{basename}"
 
 
-def download_and_open(
-    client: RedmineClient, issue_id: int, attachments: list[Attachment]
-) -> None:
+def download_and_open(client: RedmineClient, issue_id: int, attachments: list[Attachment]) -> None:
     images_dir = Path.cwd() / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
     for attachment in attachments:
@@ -41,7 +39,9 @@ def download_and_open(
         except Exception as e:
             logger.warning(
                 "Could not open {} with default viewer ({}). Image saved to {}.",
-                dest.name, e, dest,
+                dest.name,
+                e,
+                dest,
             )
 
 

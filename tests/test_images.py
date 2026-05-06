@@ -9,12 +9,15 @@ from redmine_kit.images import IMAGES_DIR, download_and_open, safe_filename
 from redmine_kit.models import Attachment
 
 
-@pytest.mark.parametrize("original,issue_id,expected", [
-    ("screenshot.png", 1234, "1234_screenshot.png"),
-    ("../../etc/passwd", 1234, "1234_passwd"),
-    ("/abs/path/image.jpg", 1234, "1234_image.jpg"),
-    ("nested/dir/file.png", 99, "99_file.png"),
-])
+@pytest.mark.parametrize(
+    "original,issue_id,expected",
+    [
+        ("screenshot.png", 1234, "1234_screenshot.png"),
+        ("../../etc/passwd", 1234, "1234_passwd"),
+        ("/abs/path/image.jpg", 1234, "1234_image.jpg"),
+        ("nested/dir/file.png", 99, "99_file.png"),
+    ],
+)
 def test_safe_filename_strips_path_components(original, issue_id, expected):
     assert safe_filename(issue_id, original) == expected
 
@@ -33,8 +36,7 @@ def test_download_and_open_creates_directory(tmp_path, monkeypatch):
         lambda p: open_calls.append(p),
     )
     attachments = [
-        Attachment(id=1, filename="a.png", content_type="image/png",
-                   content_url="http://x/a.png"),
+        Attachment(id=1, filename="a.png", content_type="image/png", content_url="http://x/a.png"),
     ]
     download_and_open(client, issue_id=42, attachments=attachments)
     assert (tmp_path / "images").exists()
@@ -46,11 +48,13 @@ def test_download_and_open_uses_safe_filename(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     client = MagicMock()
     monkeypatch.setattr(
-        "redmine_kit.images._open_with_default_viewer", lambda p: None,
+        "redmine_kit.images._open_with_default_viewer",
+        lambda p: None,
     )
     attachments = [
-        Attachment(id=1, filename="../../evil.png", content_type="image/png",
-                   content_url="http://x"),
+        Attachment(
+            id=1, filename="../../evil.png", content_type="image/png", content_url="http://x"
+        ),
     ]
     download_and_open(client, issue_id=42, attachments=attachments)
     called_dest = client.download_attachment.call_args.args[1]
@@ -68,10 +72,12 @@ def test_download_and_open_continues_on_per_file_failure(tmp_path, monkeypatch):
         lambda p: open_calls.append(p),
     )
     attachments = [
-        Attachment(id=1, filename="bad.png", content_type="image/png",
-                   content_url="http://x/bad.png"),
-        Attachment(id=2, filename="good.png", content_type="image/png",
-                   content_url="http://x/good.png"),
+        Attachment(
+            id=1, filename="bad.png", content_type="image/png", content_url="http://x/bad.png"
+        ),
+        Attachment(
+            id=2, filename="good.png", content_type="image/png", content_url="http://x/good.png"
+        ),
     ]
     download_and_open(client, issue_id=42, attachments=attachments)
     assert client.download_attachment.call_count == 2
@@ -88,11 +94,11 @@ def test_download_and_open_handles_viewer_failure(tmp_path, monkeypatch):
         raise FileNotFoundError("xdg-open not installed")
 
     monkeypatch.setattr(
-        "redmine_kit.images._open_with_default_viewer", viewer_raises,
+        "redmine_kit.images._open_with_default_viewer",
+        viewer_raises,
     )
     attachments = [
-        Attachment(id=1, filename="a.png", content_type="image/png",
-                   content_url="http://x"),
+        Attachment(id=1, filename="a.png", content_type="image/png", content_url="http://x"),
     ]
     # Should not raise:
     download_and_open(client, issue_id=42, attachments=attachments)
