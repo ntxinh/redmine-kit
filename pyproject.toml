@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-rmk = "redmine_kit.cli:app"
+rmk = "redmine_kit.cli:main"
 
 [dependency-groups]
 dev = [

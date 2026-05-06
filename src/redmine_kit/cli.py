@@ -7,8 +7,14 @@ from loguru import logger
 from rich.console import Console
 
 from redmine_kit import __version__
+from redmine_kit.client import (
+    RedmineAPIError,
+    RedmineAuthError,
+    RedmineNetworkError,
+    RedmineNotFoundError,
+)
 from redmine_kit.client import RedmineClient
-from redmine_kit.config import load_settings
+from redmine_kit.config import ConfigError, load_settings
 from redmine_kit.formatters import render_issue_detail, render_issue_table
 from redmine_kit.images import download_and_open
 from redmine_kit.models import Issue, IssueSummary
@@ -135,3 +141,36 @@ def reject_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
         f"[green]✓[/green] Issue #{issue_id} rejected and reassigned to "
         f"[bold]{issue.author.name}[/bold]."
     )
+
+
+_EXIT_CODES = {
+    ConfigError: 2,
+    RedmineNotFoundError: 4,
+    RedmineAuthError: 5,
+    RedmineNetworkError: 6,
+    RedmineAPIError: 7,
+}
+
+_USER_MESSAGES = {
+    ConfigError: "Configuration error: {msg}",
+    RedmineNotFoundError: "{msg}",
+    RedmineAuthError: "Authentication failed. Check REDMINE_API_KEY.",
+    RedmineNetworkError: "Network error: {msg}. Check connection / VPN.",
+    RedmineAPIError: "Redmine API error: {msg}",
+}
+
+
+def main() -> None:
+    """Console-script entry point. Maps known exceptions to exit codes."""
+    try:
+        app()
+    except SystemExit:
+        raise
+    except tuple(_EXIT_CODES.keys()) as e:
+        template = _USER_MESSAGES[type(e)]
+        err_console.print(template.format(msg=str(e)))
+        raise SystemExit(_EXIT_CODES[type(e)])
+    except Exception as e:
+        err_console.print(f"Unexpected error: {e}")
+        err_console.print("Re-run with --verbose for the full traceback.", style="dim")
+        raise SystemExit(1)
