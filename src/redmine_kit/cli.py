@@ -1,14 +1,31 @@
 from __future__ import annotations
 
+import sys
+
 import typer
+from loguru import logger
+from rich.console import Console
 
 from redmine_kit import __version__
+from redmine_kit.client import RedmineClient
+from redmine_kit.config import load_settings
+from redmine_kit.formatters import render_issue_table
+from redmine_kit.models import IssueSummary
 
 app = typer.Typer(
     help="Redmine CLI — manage issues from the terminal.",
     no_args_is_help=True,
     add_completion=False,
 )
+console = Console()
+err_console = Console(stderr=True, style="bold red")
+
+
+def _configure_logging(verbose: bool) -> None:
+    logger.remove()
+    level = "DEBUG" if verbose else "WARNING"
+    logger.add(sys.stderr, level=level,
+               format="<level>{level: <7}</level> {message}")
 
 
 def _version_callback(value: bool) -> None:
@@ -19,8 +36,28 @@ def _version_callback(value: bool) -> None:
 
 @app.callback()
 def _root(
+    verbose: bool = typer.Option(
+        False, "--verbose", "-v", help="Enable debug logging."
+    ),
     version: bool = typer.Option(
-        False, "--version", callback=_version_callback, is_eager=True
+        False, "--version", callback=_version_callback, is_eager=True,
+        help="Show version and exit.",
     ),
 ) -> None:
-    """Root callback — additional global options will be added in later tasks."""
+    _configure_logging(verbose)
+
+
+@app.command("list")
+def list_cmd(
+    limit: int = typer.Option(20, "--limit", "-l", min=1, max=100),
+    offset: int = typer.Option(0, "--offset", min=0),
+    status: str = typer.Option(
+        "1,2,4", "--status", help="Comma-separated status IDs."
+    ),
+) -> None:
+    """List issues assigned to you."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    raw = client.list_my_issues(limit=limit, offset=offset, status_ids=status)
+    summaries = [IssueSummary.from_api(i) for i in raw]
+    console.print(render_issue_table(summaries))
