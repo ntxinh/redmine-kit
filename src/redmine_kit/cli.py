@@ -77,3 +77,61 @@ def show_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
         default=False,
     ):
         download_and_open(client, issue.id, images)
+
+
+@app.command("take")
+def take_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Assign an issue to yourself (status unchanged)."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    user_id = client.get_current_user_id()
+    client.update_issue(issue_id, assigned_to_id=user_id)
+    console.print(f"[green]✓[/green] Issue #{issue_id} assigned to you.")
+
+
+@app.command("start")
+def start_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Set an issue to In Progress (assignee unchanged)."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    client.update_issue(issue_id, status_id=2)
+    console.print(
+        f"[green]✓[/green] Issue #{issue_id} moved to [bold]In Progress[/bold]."
+    )
+
+
+@app.command("open")
+def open_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Set an issue to Open (assignee unchanged)."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    client.update_issue(issue_id, status_id=1)
+    console.print(
+        f"[green]✓[/green] Issue #{issue_id} moved to [bold]Open[/bold]."
+    )
+
+
+@app.command("resolve")
+def resolve_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Mark an issue Resolved and reassign to its original author."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    issue = Issue.from_api(client.get_issue(issue_id))
+    client.update_issue(issue_id, status_id=3, assigned_to_id=issue.author.id)
+    console.print(
+        f"[green]✓[/green] Issue #{issue_id} resolved and reassigned to "
+        f"[bold]{issue.author.name}[/bold]."
+    )
+
+
+@app.command("reject")
+def reject_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Mark an issue Rejected and reassign to its original author."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    issue = Issue.from_api(client.get_issue(issue_id))
+    client.update_issue(issue_id, status_id=6, assigned_to_id=issue.author.id)
+    console.print(
+        f"[green]✓[/green] Issue #{issue_id} rejected and reassigned to "
+        f"[bold]{issue.author.name}[/bold]."
+    )
