@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "redmine-kit"
+version = "0.1.0"
+description = "Terminal CLI for managing Redmine issues"
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+    "requests>=2.32",
+    "rich>=13.7",
+    "loguru>=0.7",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+rmk = "redmine_kit.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "responses>=0.25",
+    "ruff>=0.5",
+    "black>=24.0",
+    "isort>=5.13",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/redmine_kit"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+src_paths = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
