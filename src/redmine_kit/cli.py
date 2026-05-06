@@ -9,8 +9,9 @@ from rich.console import Console
 from redmine_kit import __version__
 from redmine_kit.client import RedmineClient
 from redmine_kit.config import load_settings
-from redmine_kit.formatters import render_issue_table
-from redmine_kit.models import IssueSummary
+from redmine_kit.formatters import render_issue_detail, render_issue_table
+from redmine_kit.images import download_and_open
+from redmine_kit.models import Issue, IssueSummary
 
 app = typer.Typer(
     help="Redmine CLI — manage issues from the terminal.",
@@ -61,3 +62,18 @@ def list_cmd(
     raw = client.list_my_issues(limit=limit, offset=offset, status_ids=status)
     summaries = [IssueSummary.from_api(i) for i in raw]
     console.print(render_issue_table(summaries))
+
+
+@app.command("show")
+def show_cmd(issue_id: int = typer.Argument(..., min=1)) -> None:
+    """Show details for a single issue."""
+    settings = load_settings()
+    client = RedmineClient(settings)
+    issue = Issue.from_api(client.get_issue(issue_id))
+    console.print(render_issue_detail(issue))
+    images = [a for a in issue.attachments if a.is_image]
+    if images and typer.confirm(
+        f"This issue contains {len(images)} image(s). View them?",
+        default=False,
+    ):
+        download_and_open(client, issue.id, images)
