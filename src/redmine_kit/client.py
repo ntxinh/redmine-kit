@@ -55,7 +55,7 @@ class RedmineClient:
             "status_id": status_ids,
             "offset": offset,
             "limit": limit,
-            "sort": "updated_on",
+            "sort": "updated_on:desc",
         }
         data = self._get("/issues.json", params=params)
         return data.get("issues", [])
